@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Nova Terra</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #000; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #e8f1f2; touch-action: none; }
+  canvas { display: block; }
+  #hud { position: fixed; inset: 0; pointer-events: none; }
+  .panel { background: rgba(10, 18, 24, .62); border: 1px solid rgba(160, 220, 230, .18); border-radius: 10px; backdrop-filter: blur(4px); }
+  #stats { position: absolute; top: max(8px, env(safe-area-inset-top)); left: max(8px, env(safe-area-inset-left)); padding: 8px 10px; width: 190px; font-size: 11px; }
+  .bar { display: flex; align-items: center; gap: 6px; margin: 3px 0; }
+  .bar span { width: 64px; }
+  .bar .track { flex: 1; height: 7px; background: rgba(255,255,255,.12); border-radius: 4px; overflow: hidden; }
+  .bar .fill { height: 100%; width: 100%; border-radius: 4px; transition: width .2s; }
+  #ti { position: absolute; top: max(8px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); padding: 6px 14px; text-align: center; font-size: 11px; min-width: 210px; }
+  #ti b { font-size: 16px; display: block; letter-spacing: .5px; }
+  #ti .sub { opacity: .75; }
+  #stage { color: #9fe3c9; font-weight: 600; }
+  #energy { position: absolute; top: max(8px, env(safe-area-inset-top)); right: max(8px, env(safe-area-inset-right)); padding: 6px 10px; font-size: 11px; text-align: right; }
+  #cross { position: absolute; left: 50%; top: 50%; width: 18px; height: 18px; margin: -9px 0 0 -9px; }
+  #cross::before, #cross::after { content: ""; position: absolute; background: rgba(255,255,255,.85); }
+  #cross::before { left: 8px; top: 0; width: 2px; height: 18px; }
+  #cross::after { top: 8px; left: 0; height: 2px; width: 18px; }
+  #target { position: absolute; left: 50%; top: calc(50% + 22px); transform: translateX(-50%); font-size: 12px; text-shadow: 0 1px 3px #000; white-space: nowrap; }
+  #progress { position: absolute; left: 50%; top: calc(50% + 42px); transform: translateX(-50%); width: 90px; height: 5px; background: rgba(255,255,255,.2); border-radius: 3px; display: none; }
+  #progress div { height: 100%; width: 0; background: #7fffd4; border-radius: 3px; }
+  #toast { position: absolute; left: 50%; top: 24%; transform: translateX(-50%); font-size: 14px; text-align: center; text-shadow: 0 1px 4px #000; transition: opacity .4s; opacity: 0; max-width: 80%; }
+  #inv { position: absolute; bottom: max(8px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); padding: 5px 8px; font-size: 11px; display: flex; gap: 8px; white-space: nowrap; }
+  #inv .it { display: flex; align-items: center; gap: 3px; }
+  #inv i { width: 9px; height: 9px; border-radius: 2px; display: inline-block; }
+
+  /* touch controls */
+  #joy { position: absolute; left: max(24px, env(safe-area-inset-left)); bottom: max(34px, env(safe-area-inset-bottom)); width: 130px; height: 130px; border-radius: 50%; background: rgba(255,255,255,.07); border: 2px solid rgba(255,255,255,.18); pointer-events: auto; }
+  #knob { position: absolute; left: 50%; top: 50%; width: 54px; height: 54px; margin: -27px 0 0 -27px; border-radius: 50%; background: rgba(255,255,255,.28); }
+  #look { position: absolute; top: 0; right: 0; width: 55%; height: 100%; pointer-events: auto; }
+  .btns { position: absolute; right: max(14px, env(safe-area-inset-right)); bottom: max(26px, env(safe-area-inset-bottom)); display: grid; grid-template-columns: repeat(3, 62px); gap: 10px; pointer-events: auto; }
+  .btn { width: 62px; height: 62px; border-radius: 50%; background: rgba(20, 40, 50, .6); border: 2px solid rgba(160, 230, 230, .35); color: #e8f1f2; font-size: 11px; font-weight: 600; display: flex; align-items: center; justify-content: center; text-align: center; line-height: 1.1; pointer-events: auto; }
+  .btn:active, .btn.on { background: rgba(80, 200, 190, .45); }
+  .btn.big { width: 74px; height: 74px; font-size: 12px; }
+  #topBtns { position: absolute; right: max(8px, env(safe-area-inset-right)); top: calc(max(8px, env(safe-area-inset-top)) + 44px); display: flex; flex-direction: row; gap: 8px; pointer-events: auto; }
+  #topBtns .btn { width: 72px; height: 40px; border-radius: 12px; font-size: 10px; }
+  #buildBar { position: absolute; left: 50%; bottom: max(54px, env(safe-area-inset-bottom)); transform: translateX(-50%); display: none; gap: 10px; pointer-events: auto; }
+  #buildBar .btn { border-radius: 12px; width: 76px; height: 46px; }
+
+  /* menus */
+  .modal { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: none; align-items: center; justify-content: center; pointer-events: auto; z-index: 10; }
+  .modal .box { width: min(92vw, 640px); max-height: 86vh; overflow-y: auto; padding: 14px; touch-action: pan-y; }
+  .modal h2 { margin: 0 0 8px; font-size: 17px; }
+  .modal h3 { margin: 12px 0 6px; font-size: 13px; color: #9fe3c9; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px; }
+  .card { padding: 8px; border-radius: 8px; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.1); font-size: 11px; }
+  .card.ok { border-color: rgba(127,255,212,.55); }
+  .card.locked { opacity: .45; }
+  .card b { font-size: 13px; display: block; margin-bottom: 2px; }
+  .card .cost { opacity: .85; margin: 3px 0; }
+  .card button { margin-top: 4px; }
+  button.act { background: #1f6f68; color: #fff; border: 0; border-radius: 6px; padding: 7px 12px; font-size: 12px; font-weight: 600; }
+  button.act:disabled { background: #3a4448; color: #9aa; }
+  .close { float: right; }
+  #title { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: radial-gradient(ellipse at 50% 120%, #b4552d 0%, #3a1c18 45%, #07080c 100%); z-index: 20; text-align: center; padding: 20px; }
+  #title h1 { font-size: 44px; margin: 0; letter-spacing: 6px; font-weight: 800; }
+  #title p { opacity: .8; max-width: 520px; font-size: 13px; }
+  #title .row { display: flex; gap: 12px; margin-top: 16px; }
+  #title button.act { font-size: 15px; padding: 12px 22px; }
+  #loading { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: #07080c; z-index: 30; font-size: 14px; }
+</style>
+</head>
+<body>
+<div id="loading">Chargement…</div>
+
+<div id="title" style="display:none">
+  <h1>NOVA TERRA</h1>
+  <p>Vous êtes seul sur une planète morte. Récoltez des minerais, construisez des machines et transformez ce désert rouge en monde vivant : air respirable, ciel bleu, lacs et forêts.</p>
+  <div class="row">
+    <button class="act" id="btnContinue" style="display:none">Continuer</button>
+    <button class="act" id="btnNew">Nouvelle partie</button>
+  </div>
+  <p style="font-size:11px;margin-top:22px">Joystick gauche : se déplacer · Glisser à droite : regarder · PC : ZQSD/WASD + souris, E miner, B construire, I fabriquer</p>
+</div>
+
+<div id="hud">
+  <div id="stats" class="panel">
+    <div class="bar"><span>Oxygène</span><div class="track"><div class="fill" id="bO2" style="background:#5fd0ff"></div></div></div>
+    <div class="bar"><span>Eau</span><div class="track"><div class="fill" id="bWater" style="background:#4f8cff"></div></div></div>
+    <div class="bar"><span>Nourriture</span><div class="track"><div class="fill" id="bFood" style="background:#f2b84b"></div></div></div>
+  </div>
+  <div id="ti" class="panel">
+    <b id="tiVal">0 Ti</b>
+    <div id="stage">Désert stérile</div>
+    <div class="sub" id="tiSub">O₂ 0 · Chaleur 0 · Pression 0</div>
+  </div>
+  <div id="energy" class="panel">⚡ <span id="enVal">0 / 0</span></div>
+  <div id="cross"></div>
+  <div id="target"></div>
+  <div id="progress"><div></div></div>
+  <div id="toast"></div>
+  <div id="inv" class="panel"></div>
+
+  <div id="look"></div>
+  <div id="joy"><div id="knob"></div></div>
+  <div class="btns" id="actBtns">
+    <div class="btn" id="bEat">Manger</div>
+    <div class="btn" id="bDrink">Boire</div>
+    <div class="btn" id="bJump">Saut</div>
+    <div></div>
+    <div></div>
+    <div class="btn big" id="bMine">Miner</div>
+  </div>
+  <div id="topBtns">
+    <div class="btn" id="bBuild">Construire</div>
+    <div class="btn" id="bCraft">Fabriquer</div>
+    <div class="btn" id="bMenu">Menu</div>
+  </div>
+  <div id="buildBar">
+    <div class="btn" id="bRotate">Tourner</div>
+    <div class="btn" id="bPlace">Placer</div>
+    <div class="btn" id="bCancel">Annuler</div>
+  </div>
+</div>
+
+<div class="modal" id="buildMenu"><div class="box panel">
+  <button class="act close" data-close>Fermer</button>
+  <h2>Construire</h2>
+  <div id="buildList"></div>
+</div></div>
+
+<div class="modal" id="craftMenu"><div class="box panel">
+  <button class="act close" data-close>Fermer</button>
+  <h2>Fabrication</h2>
+  <div id="craftList"></div>
+</div></div>
+
+<div class="modal" id="pauseMenu"><div class="box panel" style="width:min(92vw,360px);text-align:center">
+  <h2>Pause</h2>
+  <p style="font-size:12px;opacity:.8">La partie est sauvegardée automatiquement.</p>
+  <div style="display:flex;flex-direction:column;gap:10px">
+    <button class="act" data-close>Reprendre</button>
+    <button class="act" id="btnSens">Sensibilité : normale</button>
+    <button class="act" id="btnQuality">Qualité : normale</button>
+    <button class="act" id="btnReset" style="background:#7a2e2e">Effacer la sauvegarde</button>
+  </div>
+</div></div>
+
+<script type="module" src="game.js"></script>
+</body>
+</html>
